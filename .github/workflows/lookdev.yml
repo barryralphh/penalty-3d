@@ -1,0 +1,50 @@
+name: lookdev
+on:
+  push:
+    paths: [lookdev.py, .github/workflows/lookdev.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0
+          pip install -q bpy==4.2.0
+          for f in Michelle Xbot; do curl -fsSL -o $f.glb https://raw.githubusercontent.com/mrdoob/three.js/r170/examples/models/gltf/$f.glb; done
+      # bpy can segfault on exit after saving, so judge by the file
+      - run: |
+          python lookdev.py ${{ matrix.v }} || echo "python exited with $?"
+          ls out/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: look-${{ matrix.v }}
+          path: out
+  sheet:
+    needs: look
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: look-*
+          merge-multiple: true
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install -q pillow
+          python3 sheet.py
+          gh release create look-$GITHUB_RUN_ID sheet.jpg out/*.png --title "Look test $GITHUB_RUN_NUMBER"
