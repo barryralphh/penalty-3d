@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
@@ -22,7 +23,10 @@ jobs:
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0
           pip install -q bpy==4.2.0
           for f in Michelle Xbot; do curl -fsSL -o $f.glb https://raw.githubusercontent.com/mrdoob/three.js/r170/examples/models/gltf/$f.glb; done
-      - run: python scene.py --start $(( ${{ matrix.shard }} * 15 )) --end $(( ${{ matrix.shard }} * 15 + 15 ))
+      # bpy can segfault on exit after saving every frame, so judge by the frame count
+      - run: |
+          python scene.py --start $(( ${{ matrix.shard }} * 15 )) --end $(( ${{ matrix.shard }} * 15 + 15 )) || echo "python exited with $?"
+          test $(ls frames/*.png | wc -l) -eq 15
       - uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.shard }}
